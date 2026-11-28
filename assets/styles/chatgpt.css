@@ -47,9 +47,8 @@ kbd {
 form[data-mobile-composer],
 body :where(
   p,
-  span,
+  span[class],
   div,
-  mark,
   a,
   h1, h2, h3, h4, h5, h6,
   li,
@@ -59,14 +58,6 @@ body :where(
   textarea,
   select,
   option,
-  em,
-  strong,
-  b,
-  i,
-  small,
-  time,
-  cite,
-  q,
   blockquote,
   figcaption,
   summary,
@@ -80,15 +71,17 @@ body :where(
   [role="tab"]
 ):not(
   :is([style*="font-family" i], [style*="font:" i]),
-  :is([style*="font-family" i], [style*="font:" i]) *,
-  :is(pre, code, [class*="code" i], .CodeMirror, .monaco-editor, .cm-editor, .hljs, [class*="language-"]),
-  :is(pre, code, [class*="code" i], .CodeMirror, .monaco-editor, .cm-editor, .hljs, [class*="language-"]) *,
+  [class*="code" i],
+  [class*="icon" i],
+  [class*="symbol" i],
+  :is(pre, code, .CodeMirror, .monaco-editor, .cm-editor, .hljs, [class*="language-"]),
+  :is(pre, code, .CodeMirror, .monaco-editor, .cm-editor, .hljs, [class*="code-block" i], [class*="codeBlock"], [class*="code-snippet" i], [class*="language-"]) *,
   :is(.katex, math, [role="math"], mjx-container),
   :is(.katex, math, [role="math"], mjx-container) *,
   [aria-hidden="true"],
   [aria-hidden="true"] *,
-  :is([class*="icon" i], [class*="symbol" i], mat-icon, [class*="fa-"], .fa, .fab, .fad, .fal, .far, .fas, .icofont, .typcn, [class*="mu-"], [class*="vjs-"]),
-  :is([class*="icon" i], [class*="symbol" i], mat-icon, [class*="fa-"], .fa, .fab, .fad, .fal, .far, .fas, .icofont, .typcn, [class*="mu-"], [class*="vjs-"]) *
+  :is(mat-icon, [class*="fa-"], .fa, .fab, .fad, .fal, .far, .fas, .icofont, .typcn, [class*="mu-"], [class*="vjs-"]),
+  :is(mat-icon, [class*="material-symbol"], [class*="material-icon"], [class*="fa-"], .fa, .fab, .fad, .fal, .far, .fas, .icofont, .typcn, [class*="mu-"], [class*="vjs-"], .icon, .symbol) *
 ) {
   font-family: var(--fontara-font),
     var(--fontara-chatgpt-font-sans-child-fallback) !important;

@@ -1076,3 +1076,94 @@ test("Chrome AI chatbots apply fonts to sidebars, tooltips and ProseMirror lists
     assert.equal(chatgpt.pmPaddingRight, "24px")
   })
 })
+
+test("Chrome AI site styles avoid subtree style invalidation during inline-style copy walks", async (context) => {
+  await withRuntimePage(context, async (page) => {
+    const cdp = await page.createCDPSession()
+    for (const site of [
+      "gemini",
+      "chatgpt",
+      "claude",
+      "aistudio",
+      "notebooklm"
+    ]) {
+      const css = readFileSync(`assets/styles/${site}.css`, "utf8")
+      await page.evaluate((siteCss) => {
+        document.body.innerHTML = '<div id="app"></div>'
+        let parent = document.getElementById("app")
+        for (let depth = 0; depth < 20; depth += 1) {
+          const wrapper = document.createElement("div")
+          wrapper.className = "ng-star-inserted"
+          parent.appendChild(wrapper)
+          parent = wrapper
+        }
+        parent.id = "root-clone"
+        for (let i = 0; i < 60; i += 1) {
+          const p = document.createElement("p")
+          p.innerHTML =
+            '<span class="ds-markdown-paragraph">متن <b>بولد</b> <em>ایتالیک</em> <a href="#">لینک</a> <span>بخش</span></span>'
+          parent.appendChild(p)
+        }
+        const longStyle =
+          "box-sizing:border-box;display:block;color:rgb(31,31,31);margin-top:0px;font-size:16px;font-family:Vazirmatn,sans-serif;"
+        for (const el of parent.querySelectorAll("*")) {
+          el.setAttribute("style", longStyle)
+        }
+        parent.setAttribute("style", longStyle)
+        for (const s of document.head.querySelectorAll("style")) {
+          s.remove()
+        }
+        const styleEl = document.createElement("style")
+        styleEl.textContent = `:root { --fontara-font: "FontaraTest"; }\n${siteCss}`
+        document.head.appendChild(styleEl)
+      }, css)
+
+      const traceEvents = []
+      const onData = (payload) => {
+        traceEvents.push(...payload.value)
+      }
+      cdp.on("Tracing.dataCollected", onData)
+      await cdp.send("Tracing.start", { categories: "blink,devtools.timeline" })
+      await page.evaluate(() => {
+        const root = document.getElementById("root-clone")
+        const leaf = root.querySelector("span > span")
+        const props = [
+          "color",
+          "margin-top",
+          "padding-left",
+          "font-size",
+          "font-family"
+        ]
+        for (let round = 0; round < 6; round += 1) {
+          for (const prop of props) {
+            root.style.setProperty(
+              prop,
+              prop === "font-family" ? "Arial" : round % 2 ? "1px" : "2px"
+            )
+            getComputedStyle(leaf).getPropertyValue(prop)
+          }
+        }
+      })
+      await new Promise((resolve) => {
+        cdp.once("Tracing.tracingComplete", resolve)
+        cdp.send("Tracing.end")
+      })
+      cdp.off("Tracing.dataCollected", onData)
+
+      const layoutTreeEvents = traceEvents.filter(
+        (event) => event.name === "UpdateLayoutTree"
+      )
+      const avgElements = layoutTreeEvents.length
+        ? layoutTreeEvents.reduce(
+            (sum, event) => sum + (event.args?.elementCount ?? 0),
+            0
+          ) / layoutTreeEvents.length
+        : 0
+      assert.ok(
+        avgElements < 80,
+        `${site}: expected inline style mutations not to invalidate entire subtree (avgElementCount=${avgElements.toFixed(1)})`
+      )
+    }
+    await cdp.detach()
+  })
+})

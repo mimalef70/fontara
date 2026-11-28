@@ -1149,6 +1149,17 @@ test("custom-CSS shadow-only mode processes generic Shadow DOM without touching 
   const mutationObserver =
     FakeMutationObserver.instances[FakeMutationObserver.instances.length - 1]
   assert.ok(mutationObserver)
+  const bodyObservation = getMutationObserverForTarget(body)?.observations.find(
+    ({ target }) => target === body
+  )
+  assert.deepEqual(bodyObservation?.options, {
+    childList: true,
+    subtree: true
+  })
+  const shadowObservation =
+    getMutationObserverForTarget(shadowRoot)?.observations[0]
+  assert.equal(shadowObservation?.options.attributes, true)
+  assert.equal(shadowObservation?.options.characterData, true)
 
   runImmediateTasks()
   animationFrameCallbacks.shift()?.()

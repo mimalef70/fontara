@@ -74,6 +74,11 @@ const DOCUMENT_OBSERVER_OPTIONS: MutationObserverInit = {
   childList: true
 }
 
+const SHADOW_ONLY_BODY_OBSERVER_OPTIONS: MutationObserverInit = {
+  subtree: true,
+  childList: true
+}
+
 function getMutationElement(node: Node): HTMLElement | null {
   if (node instanceof HTMLElement) {
     return node
@@ -280,7 +285,12 @@ function observeCurrentDocument(): void {
   }
 
   if (observedBody) {
-    observer.observe(observedBody, OBSERVER_OPTIONS)
+    observer.observe(
+      observedBody,
+      observationMode === "shadow-only"
+        ? SHADOW_ONLY_BODY_OBSERVER_OPTIONS
+        : OBSERVER_OPTIONS
+    )
     shadowRootTracker = createOpenShadowRootTracker({
       onDisconnectedRootsPruned: ({ roots }) => {
         releasePrunedShadowRoots(roots)

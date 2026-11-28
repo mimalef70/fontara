@@ -172,3 +172,23 @@ test("ChatGPT CSS targets the mobile composer without StyleX hashes", () => {
   assert.match(css, /(?:^|,\s*)form\[data-mobile-composer\]\s*(?:,|\{)/m)
   assert.doesNotMatch(css, /(^|[\s,])\.x[a-z\d]+\b/)
 })
+
+test("AI chatbot site CSS avoids descendant style-attribute selectors that force subtree invalidation", () => {
+  const aiStyles = [
+    "aistudio.css",
+    "chatgpt.css",
+    "claude.css",
+    "gemini.css",
+    "notebooklm.css"
+  ]
+  const styleDescendantPattern = /\[style\*=[^\]]*\](?:\s*\)|\s*>|\s+)\*/
+
+  for (const fileName of aiStyles) {
+    const css = fs.readFileSync(path.join(SITE_STYLES_DIR, fileName), "utf8")
+    assert.doesNotMatch(
+      css,
+      styleDescendantPattern,
+      `${fileName} must not pair [style*=...] with a descendant combinator.`
+    )
+  }
+})

@@ -958,3 +958,212 @@ test("Chrome chatbot font rules preserve code, math and nested symbol fonts", as
     }
   })
 })
+
+test("Chrome AI chatbots apply fonts to sidebars, tooltips and ProseMirror lists", async (context) => {
+  await withRuntimePage(context, async (page) => {
+    // 1. Gemini
+    const geminiCss = readFileSync("assets/styles/gemini.css", "utf8")
+    const gemini = await page.evaluate((css) => {
+      document.body.innerHTML = `
+        <style>:root { --fontara-font: "FontaraTest"; }</style>
+        <a class="mat-mdc-list-item mdc-list-item--with-leading-icon">
+          <span class="title-text" id="gemini-title">گفتگو</span>
+        </a>
+        <div class="mat-mdc-tooltip mdc-tooltip__surface" id="gemini-tooltip">حباب</div>
+        <div style="font-size: 14px">
+          <p id="gemini-p">متن (<code id="gemini-code">کد</code>)</p>
+        </div>
+      `
+      const style = document.createElement("style")
+      style.textContent = css
+      document.head.appendChild(style)
+      const res = {
+        title: getComputedStyle(document.getElementById("gemini-title"))
+          .fontFamily,
+        tooltip: getComputedStyle(document.getElementById("gemini-tooltip"))
+          .fontFamily,
+        p: getComputedStyle(document.getElementById("gemini-p")).fontFamily,
+        code: getComputedStyle(document.getElementById("gemini-code"))
+          .fontFamily
+      }
+      style.remove()
+      return res
+    }, geminiCss)
+    assert.match(gemini.title, /FontaraTest/)
+    assert.match(gemini.tooltip, /FontaraTest/)
+    assert.match(gemini.p, /FontaraTest/)
+    assert.doesNotMatch(gemini.code, /FontaraTest/)
+
+    // 2. Claude
+    const claudeCss = readFileSync("assets/styles/claude.css", "utf8")
+    const claude = await page.evaluate((css) => {
+      document.body.innerHTML = `
+        <style>
+          :root { --fontara-font: "FontaraTest"; }
+          .prose { font-family: var(--_prose-font-body, "Anthropic Sans"); }
+          [data-row-main-button] { font-family: "Anthropic Sans"; }
+        </style>
+        <div data-cds="Prose" class="prose" style="--_prose-font-body: var(--cds-font-voice);">
+          <div class="standard-markdown">
+            <p id="claude-p">پاسخ</p>
+          </div>
+        </div>
+        <a data-roving-item data-row-main-button>
+          <span class="dframe-fade-label"><span id="claude-title">عنوان</span></span>
+        </a>
+      `
+      const style = document.createElement("style")
+      style.textContent = css
+      document.head.appendChild(style)
+      const res = {
+        p: getComputedStyle(document.getElementById("claude-p")).fontFamily,
+        title: getComputedStyle(document.getElementById("claude-title"))
+          .fontFamily
+      }
+      style.remove()
+      return res
+    }, claudeCss)
+    assert.match(claude.p, /FontaraTest/)
+    assert.match(claude.p, /Anthropic Serif/)
+    assert.match(claude.title, /FontaraTest/)
+    assert.match(claude.title, /Anthropic Sans/)
+
+    // 3. ChatGPT Canvas List
+    const chatgptCss = readFileSync("assets/styles/chatgpt.css", "utf8")
+    const chatgpt = await page.evaluate((css) => {
+      document.body.innerHTML = `
+        <style>:root { --fontara-font: "FontaraTest"; }</style>
+        <div class="writing-block-editor">
+          <ul id="canvas-ul">
+            <li id="canvas-li"><p id="canvas-p" dir="rtl">سلام آیتم</p></li>
+          </ul>
+        </div>
+        <div class="ProseMirror">
+          <ul id="canvas-pm-ul">
+            <li id="canvas-pm-li"><p dir="auto">آیتم با دیر اتو</p></li>
+          </ul>
+        </div>
+      `
+      const style = document.createElement("style")
+      style.textContent = css
+      document.head.appendChild(style)
+      const res = {
+        ulDirection: getComputedStyle(document.getElementById("canvas-ul"))
+          .direction,
+        liDirection: getComputedStyle(document.getElementById("canvas-li"))
+          .direction,
+        paddingRight: getComputedStyle(document.getElementById("canvas-ul"))
+          .paddingRight,
+        paddingLeft: getComputedStyle(document.getElementById("canvas-ul"))
+          .paddingLeft,
+        pmUlDirection: getComputedStyle(document.getElementById("canvas-pm-ul"))
+          .direction,
+        pmLiDirection: getComputedStyle(document.getElementById("canvas-pm-li"))
+          .direction,
+        pmPaddingRight: getComputedStyle(
+          document.getElementById("canvas-pm-ul")
+        ).paddingRight
+      }
+      style.remove()
+      return res
+    }, chatgptCss)
+    assert.equal(chatgpt.ulDirection, "rtl")
+    assert.equal(chatgpt.liDirection, "rtl")
+    assert.equal(chatgpt.paddingLeft, "0px")
+    assert.equal(chatgpt.paddingRight, "24px")
+    assert.equal(chatgpt.pmUlDirection, "rtl")
+    assert.equal(chatgpt.pmLiDirection, "rtl")
+    assert.equal(chatgpt.pmPaddingRight, "24px")
+  })
+})
+
+test("Chrome AI site styles avoid subtree style invalidation during inline-style copy walks", async (context) => {
+  await withRuntimePage(context, async (page) => {
+    const cdp = await page.createCDPSession()
+    for (const site of [
+      "gemini",
+      "chatgpt",
+      "claude",
+      "aistudio",
+      "notebooklm"
+    ]) {
+      const css = readFileSync(`assets/styles/${site}.css`, "utf8")
+      await page.evaluate((siteCss) => {
+        document.body.innerHTML = '<div id="app"></div>'
+        let parent = document.getElementById("app")
+        for (let depth = 0; depth < 20; depth += 1) {
+          const wrapper = document.createElement("div")
+          wrapper.className = "ng-star-inserted"
+          parent.appendChild(wrapper)
+          parent = wrapper
+        }
+        parent.id = "root-clone"
+        for (let i = 0; i < 60; i += 1) {
+          const p = document.createElement("p")
+          p.innerHTML =
+            '<span class="ds-markdown-paragraph">متن <b>بولد</b> <em>ایتالیک</em> <a href="#">لینک</a> <span>بخش</span></span>'
+          parent.appendChild(p)
+        }
+        const longStyle =
+          "box-sizing:border-box;display:block;color:rgb(31,31,31);margin-top:0px;font-size:16px;font-family:Vazirmatn,sans-serif;"
+        for (const el of parent.querySelectorAll("*")) {
+          el.setAttribute("style", longStyle)
+        }
+        parent.setAttribute("style", longStyle)
+        for (const s of document.head.querySelectorAll("style")) {
+          s.remove()
+        }
+        const styleEl = document.createElement("style")
+        styleEl.textContent = `:root { --fontara-font: "FontaraTest"; }\n${siteCss}`
+        document.head.appendChild(styleEl)
+      }, css)
+
+      const traceEvents = []
+      const onData = (payload) => {
+        traceEvents.push(...payload.value)
+      }
+      cdp.on("Tracing.dataCollected", onData)
+      await cdp.send("Tracing.start", { categories: "blink,devtools.timeline" })
+      await page.evaluate(() => {
+        const root = document.getElementById("root-clone")
+        const leaf = root.querySelector("span > span")
+        const props = [
+          "color",
+          "margin-top",
+          "padding-left",
+          "font-size",
+          "font-family"
+        ]
+        for (let round = 0; round < 6; round += 1) {
+          for (const prop of props) {
+            root.style.setProperty(
+              prop,
+              prop === "font-family" ? "Arial" : round % 2 ? "1px" : "2px"
+            )
+            getComputedStyle(leaf).getPropertyValue(prop)
+          }
+        }
+      })
+      await new Promise((resolve) => {
+        cdp.once("Tracing.tracingComplete", resolve)
+        cdp.send("Tracing.end")
+      })
+      cdp.off("Tracing.dataCollected", onData)
+
+      const layoutTreeEvents = traceEvents.filter(
+        (event) => event.name === "UpdateLayoutTree"
+      )
+      const avgElements = layoutTreeEvents.length
+        ? layoutTreeEvents.reduce(
+            (sum, event) => sum + (event.args?.elementCount ?? 0),
+            0
+          ) / layoutTreeEvents.length
+        : 0
+      assert.ok(
+        avgElements < 80,
+        `${site}: expected inline style mutations not to invalidate entire subtree (avgElementCount=${avgElements.toFixed(1)})`
+      )
+    }
+    await cdp.detach()
+  })
+})

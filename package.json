@@ -118,7 +118,7 @@
     "postcss-selector-parser": "7.1.6",
     "puppeteer-core": "^25.16.0",
     "tailwindcss": "^4.3.0",
-    "terser": "5.50.0",
+    "terser": "5.51.3",
     "tsx": "4.22.3",
     "typescript": "6.0.3",
     "web-ext": "10.8.0",
